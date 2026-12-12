@@ -69,6 +69,6 @@ python -m unittest discover -s tests
 | P1 | L8 quiescence, L7 pipeline, runtime tuning checklist | L8 wired into CoreBus; L7 `TwoStagePipeline` with governor fallback; checklist written. Decoder attach point remains |
 | P2 | L3 warm-started adaptive ODE, L2 deliberation-first | implemented with `WarmStartedAdaptiveODE`, System-2 latency reduced to p50=24.12ms, avg 1 ODE step |
 | P3 | L5 anytime protocol, revision metrics, API events | draft/revision/draft-confirmed/final SSE implemented; TTFS turn markers + revision win-rate vitals added |
-| P4 | L1 reflex cache, L11 realizer, L6 schema fill | implemented |
-| P5 | L9 incremental perception, L10 stateful context, L12 relay | governor primitives present |
+| P4 | L1 reflex cache, L11 realizer, L6 schema fill | implemented; P4 gates added: `wrong_reuse_rate` (0 on constraint-bearing replay) + `SchemaFillEngine.evaluate_replay` exact-match 1.0 |
+| P5 | L9 incremental perception, L10 stateful context, L12 relay | governor primitives + `BurstRelayPolicy` (core/relay.py): RTT p95 tracking, forced-disconnect/local-fallback tests pass |
 | P6 | L4 few-step distillation | training script + exported 1-step checkpoint present |

@@ -97,6 +97,7 @@ class ReflexConceptCache:
         self._model_generation: int = 0
         self._lookups: int = 0
         self._hits: int = 0
+        self._wrong_reuse: int = 0
         self._init_schema()
 
     def _init_schema(self) -> None:
@@ -135,6 +136,20 @@ class ReflexConceptCache:
     def model_generation(self) -> int:
         with self._lock:
             return self._model_generation
+
+    @property
+    def wrong_reuse_count(self) -> int:
+        """P4 metric 11a: hits served under a mismatching constraint signature."""
+        with self._lock:
+            return self._wrong_reuse
+
+    @property
+    def wrong_reuse_rate(self) -> float:
+        """P4 gate: must be 0.0 on the constraint-bearing replay subset."""
+        with self._lock:
+            if self._hits == 0:
+                return 0.0
+            return round(self._wrong_reuse / self._hits, 4)
 
     def bump_generation_and_invalidate(self) -> int:
         """
@@ -347,6 +362,14 @@ class ReflexConceptCache:
                     )
 
         if best_entry is not None:
+            # P4 gate guard: never serve an entry stored under a different
+            # constraint signature. This should be unreachable (the SQL filter
+            # matches on signature); it exists so wrong-reuse is counted and
+            # rejected rather than silently served.
+            if best_entry.constraint_signature != sig:
+                with self._lock:
+                    self._wrong_reuse += 1
+                return (None, round(best_sim, 6))
             with self._lock:
                 self._hits += 1
                 with self._conn:

@@ -157,3 +157,49 @@ class SchemaFillEngine:
             domain=spec.domain,
             rendered_payload=rendered,
         )
+
+    def evaluate_replay(
+        self,
+        replay: list[tuple[str | None, dict[str, SlotValue | tuple[Any, float] | Any], str | None]],
+    ) -> dict[str, float | int]:
+        """
+        P4 metric 11b: exact-match evaluation of schema fills against the
+        sidecar reference on a replay set.
+
+        Each item is (schema_id, slots, expected_payload). `expected_payload`
+        is the sidecar/reference output for schema hits, or None when the
+        correct behaviour is a fallback (miss).
+        """
+        hits = 0
+        expected_misses = 0
+        exact_matches = 0
+        mismatches: list[str] = []
+
+        for schema_id, slots, expected in replay:
+            result = self.fill(schema_id, slots)
+            if expected is None:
+                expected_misses += 1
+                if not result.hit:
+                    exact_matches += 1
+                else:
+                    mismatches.append(f"{schema_id}: expected fallback, got hit")
+                continue
+            if not result.hit:
+                mismatches.append(f"{schema_id}: expected hit, fell back ({result.fallback_reason})")
+                continue
+            hits += 1
+            if result.rendered_payload == expected:
+                exact_matches += 1
+            else:
+                mismatches.append(f"{schema_id}: payload mismatch")
+
+        total = len(replay)
+        return {
+            "total": total,
+            "hits": hits,
+            "expected_misses": expected_misses,
+            "exact_matches": exact_matches,
+            "exact_match_rate": round(exact_matches / total, 4) if total else 0.0,
+            "mismatch_count": len(mismatches),
+            "mismatches": mismatches,  # type: ignore[dict-item]
+        }
