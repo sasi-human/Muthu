@@ -89,6 +89,8 @@ class MuthuApiService:
 
         self._total_turns: int = 0
         self._revision_turns: int = 0
+        self._revision_wins: int = 0
+        self._deliberate_turns: int = 0
         self._latest_patience: float = self.hooks.lobes.config.patience_default
         self._latest_latency_debt: float = 0.0
         self._latest_cortisol: float = self.hooks.lobes.config.cortisol_setpoint
@@ -240,6 +242,7 @@ class MuthuApiService:
         # Revision vs draft confirmation handling
         if pkt.revision is not None:
             self._revision_turns += 1
+            self._revision_wins += 1
             reason_val = (
                 pkt.revision.reason.value
                 if isinstance(pkt.revision.reason, RevisionReason)
@@ -270,6 +273,12 @@ class MuthuApiService:
                 }
             )
 
+        if pkt.plan.mode == ExecutionMode.MODE_2_SYSTEM2:
+            self._deliberate_turns += 1
+
+        ttfs_draft_ms = self.telemetry.marker_for_turn(pkt.turn_id, "ttfs_draft")
+        ttfs_final_ms = self.telemetry.marker_for_turn(pkt.turn_id, "ttfs_final")
+
         final_text = pkt.final_text or ""
         events.append(
             {
@@ -280,6 +289,8 @@ class MuthuApiService:
                     "provisional": False,
                     "mode": pkt.plan.mode.value,
                     "violations": pkt.ledger.violation_count,
+                    "ttfs_draft_ms": ttfs_draft_ms,
+                    "ttfs_final_ms": ttfs_final_ms,
                 },
             }
         )
@@ -323,6 +334,8 @@ class MuthuApiService:
                 "violations": pkt.ledger.violation_count,
                 "patience": round(self._latest_patience, 4),
                 "latency_debt": round(self._latest_latency_debt, 4),
+                "ttfs_draft_ms": ttfs_draft_ms,
+                "ttfs_final_ms": ttfs_final_ms,
             },
         )
 
@@ -333,6 +346,11 @@ class MuthuApiService:
             if self._total_turns > 0
             else 0.0
         )
+        revision_win_rate = (
+            round(self._revision_wins / self._revision_turns, 4)
+            if self._revision_turns > 0
+            else 0.0
+        )
         return {
             "patience": round(self._latest_patience, 4),
             "latency_debt": round(self._latest_latency_debt, 4),
@@ -340,6 +358,9 @@ class MuthuApiService:
             "cache_entries": self.reflex_cache.count(),
             "cache_generation": self.reflex_cache.model_generation,
             "revision_rate": revision_rate,
+            "revision_win_rate": revision_win_rate,
+            "deliberate_turns": self._deliberate_turns,
+            "revision_turns": self._revision_turns,
             "total_turns": self._total_turns,
             "worker_rtt_ms": self._worker_rtt_ms,
         }

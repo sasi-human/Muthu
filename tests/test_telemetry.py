@@ -12,6 +12,7 @@ from muthu.core.schemas import (
 from muthu.core.telemetry import (
     SQLiteRingBuffer,
     compute_steal_pct,
+    record_marker,
     get_rss_mb,
     read_cpu_steal_ticks,
     stage_timer,
@@ -64,6 +65,18 @@ class TestTelemetry(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 buf.percentile_ms("world_model", pct=150.0)
+        finally:
+            buf.close()
+
+    def test_marker_for_turn(self) -> None:
+        packet = TurnPacket(user_text="turn marker")
+        buf = SQLiteRingBuffer(db_path=":memory:", max_rows=100)
+        try:
+            record_marker(packet, "ttfs_draft", 12.3456, buffer=buf)
+            record_marker(packet, "ttfs_final", 45.6789, buffer=buf)
+            self.assertEqual(buf.marker_for_turn(packet.turn_id, "ttfs_draft"), 12.3456)
+            self.assertEqual(buf.marker_for_turn(packet.turn_id, "ttfs_final"), 45.6789)
+            self.assertIsNone(buf.marker_for_turn("missing", "ttfs_draft"))
         finally:
             buf.close()
 

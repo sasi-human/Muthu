@@ -57,6 +57,18 @@ class TestMuthuApiService(unittest.TestCase):
             draft_ev = next(ev for ev in resp_refine.events if ev["event"] == "draft")
             self.assertTrue(draft_ev["data"]["provisional"])
 
+            names = [ev["event"] for ev in resp_refine.events]
+            self.assertLess(names.index("draft") if "draft" in names else -1, names.index("final"))
+            if "revision" in names:
+                self.assertEqual(names[names.index("revision") + 1], "final")
+            elif "draft_confirmed" in names:
+                self.assertEqual(names[names.index("draft_confirmed") + 1], "final")
+
+            final_ev = resp_refine.events[-1]
+            self.assertFalse(final_ev["data"]["provisional"])
+            self.assertIn("ttfs_draft_ms", final_ev["data"])
+            self.assertIn("ttfs_final_ms", final_ev["data"])
+
             frames = resp_refine.to_sse_frames()
             self.assertEqual(len(frames), len(resp_refine.events))
             parsed_first = json.loads(frames[0].split("data: ", 1)[1].strip())
@@ -82,6 +94,9 @@ class TestMuthuApiService(unittest.TestCase):
                 "latency_debt",
                 "cache_hit_rate",
                 "revision_rate",
+                "revision_win_rate",
+                "deliberate_turns",
+                "revision_turns",
                 "worker_rtt_ms",
             ):
                 self.assertIn(key, vitals)

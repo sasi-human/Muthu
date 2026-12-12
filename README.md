@@ -68,7 +68,7 @@ python -m unittest discover -s tests
 | P0 | per-stage tracing harness, 50+ turns/mode, p50/p95 | harness + full 60-turn study complete |
 | P1 | L8 quiescence, L7 pipeline, runtime tuning checklist | L8 wired into CoreBus; L7 `TwoStagePipeline` with governor fallback; checklist written. Decoder attach point remains |
 | P2 | L3 warm-started adaptive ODE, L2 deliberation-first | implemented with `WarmStartedAdaptiveODE`, System-2 latency reduced to p50=24.12ms, avg 1 ODE step |
-| P3 | L5 anytime protocol, revision metrics, API events | implemented |
+| P3 | L5 anytime protocol, revision metrics, API events | draft/revision/draft-confirmed/final SSE implemented; TTFS turn markers + revision win-rate vitals added |
 | P4 | L1 reflex cache, L11 realizer, L6 schema fill | implemented |
 | P5 | L9 incremental perception, L10 stateful context, L12 relay | governor primitives present |
 | P6 | L4 few-step distillation | training script + exported 1-step checkpoint present |

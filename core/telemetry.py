@@ -244,6 +244,16 @@ class SQLiteRingBuffer:
             "max": vals[-1],
         }
 
+    def marker_for_turn(self, turn_id: str, stage: str) -> float | None:
+        """Return this turn's latest point-in-time marker (TTFS/total), if recorded."""
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT duration_ms FROM telemetry WHERE turn_id = ? AND stage = ? ORDER BY id DESC LIMIT 1",
+                (turn_id, stage),
+            )
+            row = cur.fetchone()
+        return round(float(row[0]), 4) if row is not None else None
+
     def max_steal_pct(self, mode: str | None = None) -> float:
         """Highest CPU steal sample recorded for a mode (0.0 when absent)."""
         with self._lock:
