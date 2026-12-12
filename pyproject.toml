@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muthu"
+version = "0.3.2"
+description = "MUTHU v3.2 latency-calibrated cognitive runtime"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26.0"]
+
+[project.optional-dependencies]
+train = ["torch", "lightning"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+package-dir = { muthu = "." }
+packages = [
+  "muthu",
+  "muthu.api",
+  "muthu.core",
+  "muthu.lobes",
+  "muthu.memory",
+  "muthu.symbolic",
+]

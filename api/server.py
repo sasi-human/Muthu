@@ -6,13 +6,14 @@ import time
 from typing import Any
 
 from muthu.core.core_bus import CoreBus, _unit_concept_from_text
+from muthu.core.governor import RuntimeGovernor
 from muthu.core.schemas import (
     ConstraintLedger,
     ExecutionMode,
     RevisionReason,
     TurnPacket,
 )
-from muthu.core.telemetry import SQLiteRingBuffer
+from muthu.core.telemetry import SQLiteRingBuffer, record_marker, stage_timer
 from muthu.lobes.lobes_v0 import LobesV0, _cosine_surprise
 from muthu.memory.reflex_cache import (
     ReflexConceptCache,
@@ -69,6 +70,7 @@ class MuthuApiService:
         realizer: TemplatedRealizer | None = None,
         telemetry_buffer: SQLiteRingBuffer | None = None,
         worker_rtt_ms: float | None = None,
+        governor: RuntimeGovernor | None = None,
     ) -> None:
         self.telemetry = telemetry_buffer if telemetry_buffer is not None else SQLiteRingBuffer(db_path=":memory:")
         self.reflex_cache = reflex_cache if reflex_cache is not None else ReflexConceptCache(db_path=":memory:")
@@ -77,7 +79,12 @@ class MuthuApiService:
             lobes=LobesV0(),
             ledger_engine=build_default_ledger_engine(),
         )
-        self.bus = bus if bus is not None else CoreBus(hooks=self.hooks, telemetry_buffer=self.telemetry)
+        self.governor = governor if governor is not None else (bus.governor if bus is not None else RuntimeGovernor())
+        self.bus = bus if bus is not None else CoreBus(
+            hooks=self.hooks,
+            telemetry_buffer=self.telemetry,
+            governor=self.governor,
+        )
         self._worker_rtt_ms = worker_rtt_ms
 
         self._total_turns: int = 0
@@ -110,15 +117,25 @@ class MuthuApiService:
                 user_text=req.user_text,
                 refine=False,
             )
-            probe.input_concept = _unit_concept_from_text(req.user_text or "empty")
+            probe.plan.mode = ExecutionMode.MODE_0_REFLEX
+            record_marker(probe, "queue_wait", 0.0, buffer=self.telemetry)
+            with stage_timer(probe, "encode", buffer=self.telemetry):
+                probe.input_concept = _unit_concept_from_text(req.user_text or "empty")
             # Cache-only probe: no default-rule sync (those are engine-internal, not user
             # constraints, and would make the ledger non-empty), and surprise is computed
             # read-only so a probe never mutates the session's last-concept state.
             prev = self.hooks.lobes._last_concept_by_session.get(req.session_id)
             probe.surprise = 0.0 if prev is None else _cosine_surprise(prev, probe.input_concept)
-            entry, sim = self.reflex_cache.lookup(probe, cortisol=self._latest_cortisol)
+            with stage_timer(probe, "cache_lookup", buffer=self.telemetry):
+                entry, sim = self.reflex_cache.lookup(probe, cortisol=self._latest_cortisol)
 
             if entry is None:
+                record_marker(
+                    probe,
+                    "total_ms",
+                    (time.perf_counter() - probe.started_at_perf) * 1000.0,
+                    buffer=self.telemetry,
+                )
                 return ChatResponse(
                     status_code=204,
                     turn_id=probe.turn_id,
@@ -127,6 +144,19 @@ class MuthuApiService:
                     events=[],
                     metadata={"cache_miss": True, "best_similarity": sim},
                 )
+
+            record_marker(
+                probe,
+                "ttfs_final",
+                (time.perf_counter() - probe.started_at_perf) * 1000.0,
+                buffer=self.telemetry,
+            )
+            record_marker(
+                probe,
+                "total_ms",
+                (time.perf_counter() - probe.started_at_perf) * 1000.0,
+                buffer=self.telemetry,
+            )
 
             self._total_turns += 1
             self._latest_patience = probe.vitals.patience
@@ -160,6 +190,10 @@ class MuthuApiService:
             refine=bool(req.refine),
             requested_mode=requested_mode,
         )
+        if requested_mode is not None:
+            # Tag PERCEIVE-stage telemetry with the requested mode; Lobe 4 may
+            # refine it during APPRAISE.
+            pkt.plan.mode = requested_mode
 
         if req.max_words is not None:
             pkt.ledger.items.append(

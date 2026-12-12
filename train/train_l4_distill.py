@@ -226,7 +226,6 @@ def benchmark_teacher_vs_student(
         per_mse = ((z_stud - z_target) ** 2).mean(dim=-1)
         per_cos_err = torch.clamp(1.0 - per_cos, 0.0, 2.0)
 
-        # Calibration Brier: predicted probability of clearing >= 0.99 vs actual indicator
         prob_pass = torch.clamp((per_cos - 0.90) / 0.10, 0.0, 1.0)
         actual_pass = (per_cos >= 0.99).float()
         per_brier = (prob_pass - actual_pass) ** 2
@@ -268,7 +267,7 @@ def benchmark_teacher_vs_student(
 
 
 def verify_exported_checkpoint(path: str, dim: int, hidden_dim: int, steps: int) -> None:
-    payload = torch.load(path, map_location="cpu")
+    payload = torch.load(path, map_location="cpu", weights_only=True)
     probe = FewStepStudentSampler(dim=dim, hidden_dim=hidden_dim, num_steps=steps)
     probe.load_state_dict(payload["state_dict"], strict=True)
     probe.eval()
@@ -280,6 +279,7 @@ def verify_exported_checkpoint(path: str, dim: int, hidden_dim: int, steps: int)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="L4 Few-Step Sampler Distillation vs Multi-Step ODE Teacher")
+    parser.add_argument("--data-path", type=str, default=None)
     parser.add_argument("--dim", type=int, default=1024)
     parser.add_argument("--hidden-dim", type=int, default=1024)
     parser.add_argument("--steps", type=int, default=1, choices=[1, 2])
@@ -314,7 +314,7 @@ def main() -> None:
         num_steps=args.teacher_steps,
     )
     if os.path.exists(args.teacher_ckpt):
-        t_payload = torch.load(args.teacher_ckpt, map_location="cpu")
+        t_payload = torch.load(args.teacher_ckpt, map_location="cpu", weights_only=True)
         teacher.load_state_dict(t_payload["state_dict"], strict=True)
         print(f"Loaded fixed teacher from {args.teacher_ckpt}")
     else:
@@ -330,14 +330,21 @@ def main() -> None:
         )
         print(f"Created & saved fixed {args.teacher_steps}-step teacher to {args.teacher_ckpt}")
 
-    full_dataset = build_teacher_rollout_dataset(
-        teacher=teacher,
-        num_samples=args.samples,
-        dim=args.dim,
-        seed=args.seed,
-        batch_size=max(64, args.batch_size),
-        device=runtime_device,
-    )
+    if args.data_path and os.path.exists(args.data_path):
+        payload = torch.load(args.data_path, map_location="cpu", weights_only=True)
+        z_start_all = F.normalize(payload["z_start"].float(), dim=-1, eps=1e-8)
+        z_target_all = F.normalize(payload["z_teacher_target"].float(), dim=-1, eps=1e-8)
+        full_dataset = TensorDataset(z_start_all, z_target_all)
+        print(f"Loaded rollout dataset from {args.data_path} ({len(full_dataset)} samples)")
+    else:
+        full_dataset = build_teacher_rollout_dataset(
+            teacher=teacher,
+            num_samples=args.samples,
+            dim=args.dim,
+            seed=args.seed,
+            batch_size=max(64, args.batch_size),
+            device=runtime_device,
+        )
 
     val_len = max(1, int(len(full_dataset) * args.val_split)) if len(full_dataset) > 1 else 0
     train_len = len(full_dataset) - val_len
@@ -413,9 +420,10 @@ def main() -> None:
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "steps": args.steps,
         "teacher_steps": args.teacher_steps,
-        "samples": args.samples,
+        "samples": len(full_dataset),
         "epochs": args.max_epochs,
         "lr": args.lr,
+        "data_path": args.data_path,
         "checkpoint": out_pt,
         **bench,
     }

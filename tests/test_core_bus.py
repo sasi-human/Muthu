@@ -50,7 +50,7 @@ class TestCoreBus(unittest.TestCase):
             self.assertFalse(pkt.draft_confirmed)
             self.assertEqual(pkt.final_text, "[final:system2] Design a 2D biological loop")
 
-            # All 8 phase stages should be recorded in packet and SQLite buffer
+            # All 8 phase stages plus the P0 turn markers should be recorded.
             expected_stages = [
                 "phase:perceive",
                 "phase:appraise",
@@ -63,7 +63,7 @@ class TestCoreBus(unittest.TestCase):
             ]
             for stg in expected_stages:
                 self.assertIn(stg, pkt.stage_timings_ms)
-            self.assertEqual(buf.count(), len(expected_stages))
+            self.assertEqual(buf.count(), len(expected_stages) + 4)  # queue_wait + ttfs_draft + ttfs_final + total_ms
         finally:
             buf.close()
 

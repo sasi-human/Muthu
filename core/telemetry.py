@@ -197,6 +197,65 @@ class SQLiteRingBuffer:
         idx = max(0, min(len(vals) - 1, idx))
         return vals[idx]
 
+    def stage_names(self) -> list[str]:
+        """Return every distinct stage currently stored, sorted by name."""
+        with self._lock:
+            cur = self._conn.execute("SELECT DISTINCT stage FROM telemetry ORDER BY stage ASC")
+            return [str(r[0]) for r in cur.fetchall()]
+
+    def modes(self) -> list[str]:
+        """Return every distinct mode currently stored, sorted by name."""
+        with self._lock:
+            cur = self._conn.execute("SELECT DISTINCT mode FROM telemetry ORDER BY mode ASC")
+            return [str(r[0]) for r in cur.fetchall()]
+
+    def stage_stats(self, stage: str, mode: str | None = None) -> dict[str, float] | None:
+        """
+        Full latency summary for one stage (optionally filtered by mode).
+        Returns None when the stage has no samples.
+        """
+        with self._lock:
+            if mode is not None:
+                cur = self._conn.execute(
+                    "SELECT duration_ms FROM telemetry WHERE stage = ? AND mode = ?",
+                    (stage, mode),
+                )
+            else:
+                cur = self._conn.execute(
+                    "SELECT duration_ms FROM telemetry WHERE stage = ?",
+                    (stage,),
+                )
+            vals = sorted(float(r[0]) for r in cur.fetchall())
+        if not vals:
+            return None
+
+        n = len(vals)
+
+        def _pct(pct: float) -> float:
+            idx = int(round((pct / 100.0) * (n - 1)))
+            return vals[max(0, min(n - 1, idx))]
+
+        return {
+            "count": float(n),
+            "p50": _pct(50.0),
+            "p95": _pct(95.0),
+            "mean": sum(vals) / n,
+            "min": vals[0],
+            "max": vals[-1],
+        }
+
+    def max_steal_pct(self, mode: str | None = None) -> float:
+        """Highest CPU steal sample recorded for a mode (0.0 when absent)."""
+        with self._lock:
+            if mode is not None:
+                cur = self._conn.execute(
+                    "SELECT MAX(cpu_steal_pct) FROM telemetry WHERE mode = ?", (mode,)
+                )
+            else:
+                cur = self._conn.execute("SELECT MAX(cpu_steal_pct) FROM telemetry")
+            row = cur.fetchone()
+        return float(row[0]) if row and row[0] is not None else 0.0
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
@@ -239,3 +298,34 @@ def stage_timer(
                 extra=meta,
             )
             buffer.append(rec)
+
+
+def record_marker(
+    packet: TurnPacket,
+    stage: str,
+    duration_ms: float,
+    buffer: SQLiteRingBuffer | None = None,
+    extra: dict[str, Any] | None = None,
+    update_packet: bool = False,
+) -> None:
+    """
+    Append a point-in-time measurement that is not a `with` block, e.g.
+    time-to-first-sentence (TTFS) or total turn wall-clock.
+    """
+    elapsed_ms = max(0.0, float(duration_ms))
+    if update_packet:
+        packet.record_timing(stage, elapsed_ms)
+    if buffer is None:
+        return
+    buffer.append(
+        TelemetryRecord(
+            turn_id=packet.turn_id,
+            phase=packet.current_phase.value,
+            stage=stage,
+            mode=packet.plan.mode.value,
+            duration_ms=round(elapsed_ms, 4),
+            rss_delta_mb=0.0,
+            cpu_steal_pct=0.0,
+            extra=dict(extra) if extra else {},
+        )
+    )

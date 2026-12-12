@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable, Protocol
+import time
 import numpy as np
 
 from muthu.core.schemas import (
@@ -14,7 +15,9 @@ from muthu.core.schemas import (
     TurnPacket,
     TurnPhase,
 )
-from muthu.core.telemetry import SQLiteRingBuffer, stage_timer
+from muthu.core.governor import RuntimeGovernor
+from muthu.core.quiescence import BackgroundWorkQueue
+from muthu.core.telemetry import SQLiteRingBuffer, record_marker, stage_timer
 
 StageFn = Callable[[TurnPacket], None]
 
@@ -156,9 +159,35 @@ class CoreBus:
         self,
         hooks: TurnHooks | None = None,
         telemetry_buffer: SQLiteRingBuffer | None = None,
+        governor: RuntimeGovernor | None = None,
+        background_queue: BackgroundWorkQueue | None = None,
     ) -> None:
         self.hooks: TurnHooks = hooks if hooks is not None else MockTurnHooks()
         self.telemetry_buffer = telemetry_buffer
+        self.governor = governor
+        self.background_queue = background_queue if background_queue is not None else BackgroundWorkQueue()
+        # Let real hooks emit fine-grained P0 stages into the same ring buffer.
+        if telemetry_buffer is not None and hasattr(self.hooks, "telemetry_buffer"):
+            if getattr(self.hooks, "telemetry_buffer") is None:
+                setattr(self.hooks, "telemetry_buffer", telemetry_buffer)
+
+    def defer_background_task(
+        self,
+        name: str,
+        fn: Callable[..., None],
+        *args: object,
+        **kwargs: object,
+    ) -> bool:
+        """
+        L8: defer REST work (consolidation, commit flush, malloc_trim) while the
+        turn is active. Returns False when no Governor is configured or the turn
+        is not active, so callers can run the work immediately instead.
+        """
+        if self.governor is None or not self.governor.turn_active:
+            return False
+        if not self.governor.defer_background_task(name):
+            return False
+        return self.background_queue.submit(name, fn, *args, **kwargs)
 
     def _run_phase(self, packet: TurnPacket, phase: TurnPhase, fn: StageFn) -> None:
         packet.current_phase = phase
@@ -166,12 +195,48 @@ class CoreBus:
             fn(packet)
 
     def run_turn(self, packet: TurnPacket) -> TurnPacket:
-        self._run_phase(packet, TurnPhase.PERCEIVE, self.hooks.perceive)
-        self._run_phase(packet, TurnPhase.APPRAISE, self.hooks.appraise)
-        self._run_phase(packet, TurnPhase.ANSWER_NOW, self.hooks.answer_now)
-        self._run_phase(packet, TurnPhase.DELIBERATE, self.hooks.deliberate)
-        self._run_phase(packet, TurnPhase.GATE, self.hooks.gate)
-        self._run_phase(packet, TurnPhase.REALIZE, self.hooks.realize)
-        self._run_phase(packet, TurnPhase.REVISE, self.hooks.revise)
-        self._run_phase(packet, TurnPhase.CONSOLIDATE, self.hooks.consolidate)
+        if self.governor is not None:
+            self.governor.begin_turn()
+
+        try:
+            # Sequential execution never queues: kept so the P0 table always has
+            # the stage. L7's pipelined runner overwrites it with real waits.
+            record_marker(packet, "queue_wait", 0.0, buffer=self.telemetry_buffer)
+
+            self._run_phase(packet, TurnPhase.PERCEIVE, self.hooks.perceive)
+            self._run_phase(packet, TurnPhase.APPRAISE, self.hooks.appraise)
+            self._run_phase(packet, TurnPhase.ANSWER_NOW, self.hooks.answer_now)
+            if packet.draft is not None:
+                record_marker(
+                    packet,
+                    "ttfs_draft",
+                    (time.perf_counter() - packet.started_at_perf) * 1000.0,
+                    buffer=self.telemetry_buffer,
+                )
+            self._run_phase(packet, TurnPhase.DELIBERATE, self.hooks.deliberate)
+            self._run_phase(packet, TurnPhase.GATE, self.hooks.gate)
+            self._run_phase(packet, TurnPhase.REALIZE, self.hooks.realize)
+            if packet.final_text is not None:
+                record_marker(
+                    packet,
+                    "ttfs_final",
+                    (time.perf_counter() - packet.started_at_perf) * 1000.0,
+                    buffer=self.telemetry_buffer,
+                )
+            self._run_phase(packet, TurnPhase.REVISE, self.hooks.revise)
+            self._run_phase(packet, TurnPhase.CONSOLIDATE, self.hooks.consolidate)
+
+            record_marker(
+                packet,
+                "total_ms",
+                (time.perf_counter() - packet.started_at_perf) * 1000.0,
+                buffer=self.telemetry_buffer,
+            )
+        finally:
+            # L8 REST phase: run maintenance only after the answer is complete,
+            # and always leave TURN_ACTIVE even if a phase raised.
+            if self.governor is not None:
+                self.governor.end_turn_and_drain()
+                with stage_timer(packet, "rest_drain", buffer=self.telemetry_buffer):
+                    self.background_queue.drain()
         return packet
