@@ -1,17 +1,27 @@
 __pycache__/
 *.py[cod]
-*$py.class
 *.egg-info/
-dist/
-build/
-.venv/
-venv/
-*.sqlite3
-*.sqlite3-wal
-*.sqlite3-shm
+.pytest_cache/
+
+# Checkpoints and rollout tensors (keep small logs/scripts, skip large binaries)
+checkpoints/
+data/*.pt
+data/*.npz
+*.ckpt
 *.pt
 *.pth
+*.ptl
 *.onnx
-*.bin
-*.safetensors
-*.ckpt
+
+# Scratch notebooks / temp outputs
+Untitled.ipynb
+
+# Editor and Lightning Studio directories
+.agents/
+.cursor-server/
+.idea/
+.lightning_studio/
+.vscode/
+.vscode-server/
+.windsurf-server/
+EOF
