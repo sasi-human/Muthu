@@ -7,6 +7,11 @@ __pycache__/
 checkpoints/
 data/*.pt
 data/*.npz
+data/raw/
+data/processed/
+data/encoded/
+data/mimir_parquet/
+data/kaggle/
 *.ckpt
 *.pt
 *.pth

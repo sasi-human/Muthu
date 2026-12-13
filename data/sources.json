@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "id": "wikipedia_english_pilot",
+      "path": "raw/wiki_pilot.jsonl",
+      "format": "jsonl",
+      "stage": "stage1",
+      "kind": "prose",
+      "language": "eng_Latn",
+      "min_chars": 200,
+      "preserve_code": false
+    },
+    {
+      "id": "stackoverflow_python_pilot",
+      "path": "raw/stackoverflow_python_pilot.jsonl",
+      "format": "jsonl",
+      "stage": "stage2",
+      "kind": "stackoverflow",
+      "language": "eng_Latn",
+      "min_chars": 80,
+      "preserve_code": true
+    },
+    {
+      "id": "synthetic_homeostasis_v1",
+      "path": "raw/simulated_transitions.jsonl",
+      "format": "jsonl",
+      "stage": "stage3",
+      "kind": "simulated_transition",
+      "language": "eng_Latn"
+    }
+  ]
+}

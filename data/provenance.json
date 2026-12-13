@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-13T15:10:36.126552+00:00",
+  "split_policy_seed": 42,
+  "sources": [
+    {
+      "source_id": "wikipedia_english_pilot",
+      "dataset": "NeuML/wikipedia-20260401",
+      "dataset_url": "https://huggingface.co/datasets/NeuML/wikipedia-20260401",
+      "upstream_snapshot": "English Wikipedia dump 2026-04-01 (dataset card)",
+      "revision": "40a94fda39044e78a0fc3d92c07d4f2bef4c4587",
+      "license": "CC BY-SA 3.0; GNU Free Documentation License (GFDL)",
+      "attribution": "Wikipedia contributors; dataset prepared by NeuML. Preserve source page URLs from each row.",
+      "download_method": "public Hugging Face Dataset Viewer rows API; bounded sample",
+      "records_downloaded": 500
+    },
+    {
+      "source_id": "stackoverflow_python_pilot",
+      "dataset": "Stack Overflow public API (tag=python, accepted answers, highest score first)",
+      "dataset_url": "https://api.stackexchange.com/2.3/",
+      "license": "Per-post content_license from Stack Exchange API (expected CC BY-SA 4.0)",
+      "attribution": "Per-record question/answer author names and URLs plus canonical question/answer links are retained in the source JSONL.",
+      "download_method": "unauthenticated public API; no API key; respects API backoff",
+      "records_downloaded": 100,
+      "note": "Check content_license per record; exclude any row not bearing an approved license before redistribution."
+    },
+    {
+      "source_id": "synthetic_homeostasis_v1",
+      "dataset": "MUTHU abstract simulator",
+      "license": "project-generated synthetic data",
+      "attribution": "Not real-world/medical data; not valid as an evaluation benchmark.",
+      "records_downloaded": 2048
+    }
+  ]
+}

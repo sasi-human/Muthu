@@ -13,11 +13,13 @@ the expensive generator only realizes the result.
 | `symbolic/` | constraint ledger and L6 schema-fill fast path |
 | `memory/` | L1 reflex concept cache, L11 templated realizer |
 | `api/` | framework-free chat/SSE/vitals service layer |
-| `train/` | L4 few-step ODE distillation (off-box) |
+| `train/` | L4 distillation + public-corpus prep, SONAR raw/unit shards, Meta LCM Parquet export, Kaggle bundle |
+| `data/` | Training curriculum, empty source manifest, and data/provenance instructions |
 | `models/` | SONAR bridge server + concept-encoder front-end (real 1024-d embeddings, hash fallback) |
 | `p0_harness.py` | Phase P0 per-stage latency profile |
 | `phase0_tracer.py` | standalone stdlib tracer used for the first P0 pass |
 | `docs/runtime_tuning.md` | P1 runtime tuning checklist, L7/L8 operating notes |
+| `docs/kaggle_mimir_finetune.md` | Mimir-1.6B-Instruct Kaggle fine-tuning plan and model-size accounting |
 
 ## Phase P0 - latency profile
 

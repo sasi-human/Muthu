@@ -1,0 +1,7 @@
+# Copy this card into the official Meta LCM checkout's lcm/cards/ directory.
+# Update `checkpoint` to the actual downloaded/attached model.pt path in Kaggle.
+__source__: inproc
+checkpoint: file:///kaggle/working/mimir-lcm/Mimir-1.6B-Instruct/model.pt
+model_arch: two_tower_diffusion_lcm_1_6B
+model_family: two_tower_diffusion_lcm
+name: mimir_1_6b_instruct

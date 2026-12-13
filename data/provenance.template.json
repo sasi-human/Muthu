@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sources": [
+    {
+      "source_id": "replace_me",
+      "dataset_or_archive": "replace_me",
+      "url_or_doi": "replace_me",
+      "license": "record_exact_license_before_use",
+      "revision_or_snapshot": "commit_or_archive_date",
+      "accessed_utc": "YYYY-MM-DD",
+      "split_policy_seed": 42,
+      "notes": "Record attribution, redistribution limits, and any filters applied."
+    }
+  ]
+}
