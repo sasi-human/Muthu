@@ -23,6 +23,11 @@ from muthu.memory.reflex_cache import (
 from muthu.runtime_v0 import LobesTurnHooks
 from muthu.symbolic.ledger import SymbolicLedgerEngine, build_default_ledger_engine
 
+try:  # Optional real-model backends; absent -> placeholder paths stay live.
+    from muthu.models.concept_encoder import ConceptEncoder
+except ImportError:  # pragma: no cover - packaging fallback
+    ConceptEncoder = None  # type: ignore[assignment, misc]
+
 
 @dataclass
 class ChatRequest:
@@ -71,6 +76,7 @@ class MuthuApiService:
         telemetry_buffer: SQLiteRingBuffer | None = None,
         worker_rtt_ms: float | None = None,
         governor: RuntimeGovernor | None = None,
+        encoder: "ConceptEncoder | None" = None,
     ) -> None:
         self.telemetry = telemetry_buffer if telemetry_buffer is not None else SQLiteRingBuffer(db_path=":memory:")
         self.reflex_cache = reflex_cache if reflex_cache is not None else ReflexConceptCache(db_path=":memory:")
@@ -78,7 +84,9 @@ class MuthuApiService:
         self.hooks = hooks if hooks is not None else LobesTurnHooks(
             lobes=LobesV0(),
             ledger_engine=build_default_ledger_engine(),
+            encoder=encoder,
         )
+        self.encoder = encoder
         self.governor = governor if governor is not None else (bus.governor if bus is not None else RuntimeGovernor())
         self.bus = bus if bus is not None else CoreBus(
             hooks=self.hooks,
@@ -122,7 +130,10 @@ class MuthuApiService:
             probe.plan.mode = ExecutionMode.MODE_0_REFLEX
             record_marker(probe, "queue_wait", 0.0, buffer=self.telemetry)
             with stage_timer(probe, "encode", buffer=self.telemetry):
-                probe.input_concept = _unit_concept_from_text(req.user_text or "empty")
+                if self.encoder is not None:
+                    probe.input_concept = self.encoder.encode(req.user_text or "empty")
+                else:
+                    probe.input_concept = _unit_concept_from_text(req.user_text or "empty")
             # Cache-only probe: no default-rule sync (those are engine-internal, not user
             # constraints, and would make the ledger non-empty), and surprise is computed
             # read-only so a probe never mutates the session's last-concept state.

@@ -14,6 +14,7 @@ the expensive generator only realizes the result.
 | `memory/` | L1 reflex concept cache, L11 templated realizer |
 | `api/` | framework-free chat/SSE/vitals service layer |
 | `train/` | L4 few-step ODE distillation (off-box) |
+| `models/` | SONAR bridge server + concept-encoder front-end (real 1024-d embeddings, hash fallback) |
 | `p0_harness.py` | Phase P0 per-stage latency profile |
 | `phase0_tracer.py` | standalone stdlib tracer used for the first P0 pass |
 | `docs/runtime_tuning.md` | P1 runtime tuning checklist, L7/L8 operating notes |

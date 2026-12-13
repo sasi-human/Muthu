@@ -21,6 +21,11 @@ from muthu.core.telemetry import SQLiteRingBuffer, stage_timer
 from muthu.lobes.lobes_v0 import LobesV0, _cosine_surprise
 from muthu.symbolic.ledger import SymbolicLedgerEngine, build_default_ledger_engine
 
+try:  # Optional real-model backends; absent -> placeholder paths stay live.
+    from muthu.models.concept_encoder import ConceptEncoder
+except ImportError:  # pragma: no cover - packaging fallback
+    ConceptEncoder = None  # type: ignore[assignment, misc]
+
 
 @dataclass
 class LobesTurnHooksV1:
@@ -32,6 +37,7 @@ class LobesTurnHooksV1:
     warm_ode: Any = field(default_factory=lambda: None)  # Will be set later
     pipeline: TwoStagePipeline | None = field(default_factory=lambda: None)
     governor: RuntimeGovernor | None = field(default_factory=lambda: None)
+    encoder: "ConceptEncoder | None" = None
 
     def _stage(self, packet: TurnPacket, stage: str, **extra):
         return stage_timer(
@@ -55,7 +61,10 @@ class LobesTurnHooksV1:
     def perceive(self, packet: TurnPacket) -> None:
         with self._stage(packet, "encode"):
             if packet.input_concept is None:
-                packet.input_concept = _unit_concept_from_text(packet.user_text or "empty")
+                if self.encoder is not None:
+                    packet.input_concept = self.encoder.encode(packet.user_text or "empty")
+                else:
+                    packet.input_concept = _unit_concept_from_text(packet.user_text or "empty")
         with self._stage(packet, "route"):
             self._route_hint(packet)
 

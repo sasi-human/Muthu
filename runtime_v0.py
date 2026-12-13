@@ -20,6 +20,11 @@ from muthu.core.warm_ode import WarmStartedAdaptiveODE
 from muthu.lobes.lobes_v0 import LobesV0
 from muthu.symbolic.ledger import SymbolicLedgerEngine, build_default_ledger_engine
 
+try:  # Optional real-model backends; absent -> placeholder paths stay live.
+    from muthu.models.concept_encoder import ConceptEncoder
+except ImportError:  # pragma: no cover - packaging fallback
+    ConceptEncoder = None  # type: ignore[assignment, misc]
+
 
 @dataclass
 class LobesTurnHooks:
@@ -36,6 +41,9 @@ class LobesTurnHooks:
     revision_energy_gain: float = 0.12
     telemetry_buffer: SQLiteRingBuffer | None = None
     warm_ode: WarmStartedAdaptiveODE = field(default_factory=WarmStartedAdaptiveODE)
+    # Roster item 1: real SONAR bridge when provided; None keeps the
+    # deterministic hash placeholder (R2 fallback rule).
+    encoder: "ConceptEncoder | None" = None
 
     def _stage(self, packet: TurnPacket, stage: str, **extra):
         return stage_timer(
@@ -68,7 +76,10 @@ class LobesTurnHooks:
     def perceive(self, packet: TurnPacket) -> None:
         with self._stage(packet, "encode"):
             if packet.input_concept is None:
-                packet.input_concept = _unit_concept_from_text(packet.user_text or "empty")
+                if self.encoder is not None:
+                    packet.input_concept = self.encoder.encode(packet.user_text or "empty")
+                else:
+                    packet.input_concept = _unit_concept_from_text(packet.user_text or "empty")
         with self._stage(packet, "route"):
             self._route_hint(packet)
         self.ledger_engine.sync_ledger(
